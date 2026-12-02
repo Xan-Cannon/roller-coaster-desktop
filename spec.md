@@ -168,6 +168,7 @@ One line per failure: type, s range (ft) and worst value. Selecting a line highl
   - A side panel on the right holds the point editor, live readouts, energy bar, ride summary and failure list.
 - **Labels:** every input and every number on screen carries its unit.
 - **Colours:** a light theme in muted neutrals, with red, purple and orange reserved for failures only. The app uses Tkinter's "clam" theme, which draws every widget itself, so it looks the same on macOS, Windows and Linux and stays light when the system is in dark mode.
+- **Smooth curves:** the track and plot curves look smooth on high-resolution (Retina) screens. Tk's canvas rounds every point to a whole screen point, so each curve is drawn with its corners placed where the curve passes almost exactly through whole points.
 - **Fonts:** the system font, with readouts and summary values in the system's fixed-width font so the digits don't jump around.
 - **Messages:** errors and warnings appear in a status line at the bottom of the window, never as Python tracebacks.
 
@@ -209,6 +210,53 @@ One line per failure: type, s range (ft) and worst value. Selecting a line highl
 - **Expected g-force:** g-force at s equals g-force at L − s, within 0.01 g, everywhere more than 2 ft from a control point.
   - At a control point, a Catmull-Rom spline's curvature jumps (the curve is smooth in slope but not in curvature). The 1 ft samples land on different sides of that jump at s and at L − s, so the g-force there is compared only through the maximum g, below.
 - **Expected maximum g:** the maximum g in the left half equals the maximum g in the right half within 0.01 g, at mirror positions within 2 ft.
+
+## Validation results
+
+**Run on 2026-12-01** with `python3 validate.py` (macOS, Python 3.15.2, Tk 9.0.4). It uses the same calculation code as the app (`physics.py`).
+
+**Result: 21 of 21 checks pass.**
+
+| Case | Quantity | Expected | App (actual) | Result |
+|---|---|---|---|---|
+| V1 | Speed at valley bottom | 71.75 ft/s | 71.75 ft/s | PASS |
+| V1 | Speed at valley bottom | 48.92 mph | 48.92 mph | PASS |
+| V1 | Vertical g-force at valley bottom | 2.60 g | 2.60 g | PASS |
+| V1 | Radius of curvature R | 100.0 ft | 100.0 ft | PASS |
+| V1 | Speed where the animated car pauses | 48.92 mph | 48.92 mph | PASS |
+| V1 | g-force where the animated car pauses | 2.60 g | 2.60 g | PASS |
+| V2 | Height at s = 62.23 ft | 60.0 ft | 60.0 ft | PASS |
+| V2 | Speed on the ramp | 50.73 ft/s | 50.73 ft/s | PASS |
+| V2 | Speed on the ramp | 34.59 mph | 34.59 mph | PASS |
+| V2 | Vertical g-force on the ramp | 0.77 g | 0.77 g | PASS |
+| V2 | Radius of curvature R | straight | straight | PASS |
+| V3 | Speed at valley bottom | 84.17 ft/s | 84.17 ft/s | PASS |
+| V3 | Speed at valley bottom | 57.39 mph | 57.39 mph | PASS |
+| V3 | Vertical g-force at valley bottom | 3.20 g | 3.20 g | PASS |
+| P1 | Max |energy head − 130.84 ft|, all 595 samples | ≤ 1e-6 ft | 2.8e-14 ft | PASS |
+| P1 | Same, between samples (every 0.37 ft) | ≤ 1e-6 ft | 2.8e-14 ft | PASS |
+| P2 | Max |speed(s) − speed(L − s)|, whole track | ≤ 0.01 mph | 0.0005 mph | PASS |
+| P2 | Max |g(s) − g(L − s)|, > 2 ft from control points | ≤ 0.01 g | 0.0002 g | PASS |
+| P2 | Max g, left half vs right half | equal within 0.01 g | 3.060 g vs 3.060 g | PASS |
+| P2 | Max g positions mirror (s vs L − s) | within 2 ft | 168.0 ft vs 167.2 ft | PASS |
+| P2 | Failures on the track | 0 | 0 | PASS |
+
+### Notes
+
+- **Where the small differences come from.** Unrounded, the app gives these values. Each is far inside the ±0.005 tolerance. The tiny gaps come from interpolating height linearly between the 1 ft samples (h = 20.00055 ft at the valley bottom instead of exactly 20 ft).
+
+| Case | Quantity | Hand calculation | App, unrounded |
+|---|---|---|---|
+| V1 | Speed at valley bottom | 71.74845 ft/s (48.91940 mph) | 71.74820 ft/s (48.91923 mph) |
+| V1 | g-force at valley bottom | 2.60000 g | 2.59999 g |
+| V2 | Speed on the ramp at h = 60 ft | 50.73382 ft/s (34.59124 mph) | 50.73382 ft/s (34.59124 mph) |
+| V2 | g-force on the ramp | 0.76604 g | 0.76604 g |
+| V3 | Speed at valley bottom | 84.16555 ft/s (57.38560 mph) | 84.16534 ft/s (57.38546 mph) |
+| V3 | g-force at valley bottom | 3.20173 g | 3.20172 g |
+
+- **V1 through the animation.** V1 is also checked the way the app plays it. The `Ride` animation runs at 60 frames per second until the car pauses at the valley bottom (s = 157.87 ft), and the values come from where the car stopped.
+- **Same as the web app.** The V1 values match the web app's recorded results to every digit shown there.
+- **Checked in the running app.** With the Validation track loaded and Play pressed, the car pauses at the valley bottom. The live readouts show 48.92 mph (71.75 ft/s), 2.60 g, R = 100.0 ft and h = 20.0 ft, the same as the V1 hand calculation.
 
 ## Out of scope
 

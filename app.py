@@ -36,6 +36,83 @@ def blend(color, other, t):
     return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(a, b))
 
 
+def simplify(pts, eps=0.3):
+    """Ramer–Douglas–Peucker simplification of a polyline [(x, y), ...]: keeps the
+    points needed to stay within eps px of the full curve."""
+    n = len(pts)
+    if n <= 2:
+        return list(pts)
+    keep = [False] * n
+    keep[0] = keep[-1] = True
+    stack = [(0, n - 1)]
+    while stack:
+        a, b = stack.pop()
+        ax, ay = pts[a]
+        bx, by = pts[b]
+        dx, dy = bx - ax, by - ay
+        seg = math.hypot(dx, dy)
+        worst, wi = -1.0, -1
+        for i in range(a + 1, b):
+            px, py = pts[i]
+            d = (abs(dy * (px - ax) - dx * (py - ay)) / seg) if seg > 1e-12 else math.hypot(px - ax, py - ay)
+            if d > worst:
+                worst, wi = d, i
+        if worst > eps:
+            keep[wi] = True
+            stack.append((a, wi))
+            stack.append((wi, b))
+    return [p for p, k in zip(pts, keep) if k]
+
+
+def smooth_path(pts, tol=0.12, max_gap=6.0):
+    """Screen-space polyline for a smooth curve, chosen so Tk draws it cleanly.
+
+    Tk's canvas rounds every vertex to a whole screen point (2 device pixels on a
+    Retina display). Drawing ~1000 sub-pixel segments therefore gives a beaded
+    staircase, and simply dropping points leaves visible kinks where rounding moved
+    a corner. Instead, corners are placed only where the curve crosses a whole-point
+    grid line with the other coordinate within tol of a whole point, so rounding
+    barely moves them; then the fewest of those are kept (within 0.3 px of the
+    curve). Where no such crossing exists for max_gap px (sharp kinks), the original
+    point is kept so the shape is never cut."""
+    if len(pts) <= 2:
+        return list(pts)
+    cand = [pts[0]]
+    run = 0.0
+    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+        dx, dy = bx - ax, by - ay
+        hits = []
+        if dx:
+            for k in range(math.ceil(min(ax, bx)), math.floor(max(ax, bx)) + 1):
+                u = (k - ax) / dx
+                y = ay + dy * u
+                if 0 < u <= 1 and abs(y - round(y)) < tol:
+                    hits.append((u, k, y))
+        if dy:
+            for k in range(math.ceil(min(ay, by)), math.floor(max(ay, by)) + 1):
+                u = (k - ay) / dy
+                x = ax + dx * u
+                if 0 < u <= 1 and abs(x - round(x)) < tol:
+                    hits.append((u, x, k))
+        seg = math.hypot(dx, dy)
+        if hits:
+            hits.sort()
+            cand.extend((x, y) for _, x, y in hits)
+            run = seg * (1 - hits[-1][0])
+        else:
+            run += seg
+            if run > max_gap:
+                cand.append((bx, by))
+                run = 0.0
+    if cand[-1] != pts[-1]:
+        cand.append(pts[-1])
+    return simplify(cand, 0.12)
+
+
+def flat(pts):
+    return [v for p in pts for v in p]
+
+
 def nice_step(rng, target_ticks):
     raw = rng / target_ticks
     mag = 10 ** math.floor(math.log10(raw))
@@ -483,7 +560,19 @@ class App:
         i = self.dragging
         if i < 0:
             return
-        x, y = self.to_world(ev.x, ev.y)
+        self._drag_pos = (ev.x, ev.y)
+        if not getattr(self, "_drag_pending", False):
+            self._drag_pending = True
+            self.root.after_idle(self._apply_drag)
+
+    def _apply_drag(self):
+        """Apply only the latest mouse position: one rebuild per screen update, so
+        dragging stays smooth even when the mouse sends events faster than we draw."""
+        self._drag_pending = False
+        i = self.dragging
+        if i < 0 or i >= len(self.points):
+            return
+        x, y = self.to_world(*self._drag_pos)
         nx, ny = P.constrain_drag(self.points, i, x, y, self.snap_var.get())
         if (nx, ny) != self.points[i]:
             self.points[i] = (nx, ny)
@@ -491,6 +580,8 @@ class App:
             self.track_changed()
 
     def on_release(self, ev):
+        if getattr(self, "_drag_pending", False):
+            self._apply_drag()
         self.dragging = -1
 
     def on_double(self, ev):
@@ -613,44 +704,29 @@ class App:
             return
         self._compute_view()
         scale, ox, oy, w, h = self.view
-        cv.delete("all")
         x0, x1 = ox, ox + P.WORLD_W * scale
         y_top, y_bot = oy - P.WORLD_H * scale, oy
+        if self.view != getattr(self, "_static_view", None):
+            cv.delete("all")
+            self._draw_static(x0, x1, y_top, y_bot)
+            self._static_view = self.view
+        else:
+            cv.delete("dyn")
+        first_dyn = max(cv.find_all(), default=0)
 
-        # Grid: minor every 10 ft, major every 50 ft
-        for step, col in ((10, C["minor"]), (50, C["major"])):
-            for x in range(0, int(P.WORLD_W) + 1, step):
-                sx = ox + x * scale
-                cv.create_line(sx, y_top, sx, y_bot, fill=col)
-            for y in range(0, int(P.WORLD_H) + 1, step):
-                sy = oy - y * scale
-                cv.create_line(x0, sy, x1, sy, fill=col)
-        # Tick labels (ft)
-        for x in range(0, int(P.WORLD_W) + 1, 100 if scale * 100 >= 34 else 200):
-            cv.create_text(ox + x * scale, y_bot + 6, text=str(x), anchor="n",
-                           fill=C["muted"], font=self.f_canvas)
-        for y in range(0, int(P.WORLD_H) + 1, 50):
-            cv.create_text(x0 - 6, oy - y * scale, text=str(y), anchor="e",
-                           fill=C["muted"], font=self.f_canvas)
-        cv.create_text((x0 + x1) / 2, y_bot + 22, text="Horizontal distance x (ft)", anchor="n",
-                       fill=C["muted"], font=self.f_canvas)
-        cv.create_text(x0, y_top - 10, text="Height y (ft)", anchor="sw", fill=C["muted"], font=self.f_canvas)
-        # Ground line
-        cv.create_line(x0, y_bot, x1, y_bot, fill=C["ground"], width=2.5)
         # Dashed line at h0
         sy = oy - m.h0 * scale
         cv.create_line(x0, sy, x1, sy, fill=C["muted"], dash=(6, 4))
 
         # Track: the part past a rollback point is drawn faded.
         cut = m.samples[m.rollback_index].s if m.rollback_index != -1 else math.inf
-        reach, beyond = [], []
-        for x, y, s in m.dense:
-            px, py = self.to_screen(x, y)
-            (reach if s <= cut else beyond).extend((px, py))
-        if len(reach) >= 4:
-            cv.create_line(*reach, fill=C["track"], width=3, capstyle="round", joinstyle="round")
-        if len(beyond) >= 4:
-            cv.create_line(*beyond, fill=blend(C["track"], "#ffffff", 0.7), width=3)
+        reach = [self.to_screen(x, y) for x, y, s in m.dense if s <= cut]
+        beyond = [self.to_screen(x, y) for x, y, s in m.dense if s > cut]
+        if len(reach) >= 2:
+            cv.create_line(*flat(smooth_path(reach)), fill=C["track"], width=3, capstyle="round")
+        if len(beyond) >= 2:
+            cv.create_line(*flat(smooth_path(beyond)), fill=blend(C["track"], "#ffffff", 0.7), width=3,
+                           capstyle="round")
 
         # Failure sections
         for i, f in enumerate(m.failures):
@@ -681,16 +757,38 @@ class App:
         cv.tag_lower(cv.create_rectangle(bx[0] - 2, bx[1], bx[2] + 2, bx[3], fill=C["surface"], outline=""), lbl)
 
         self._draw_failure_markers()
+        for item in cv.find_all():
+            if item > first_dyn:
+                cv.addtag_withtag("dyn", item)
         self.draw_car()
+
+    def _draw_static(self, x0, x1, y_top, y_bot):
+        """Grid, tick labels, axis titles and ground: redrawn only when the canvas resizes."""
+        cv = self.cv
+        scale, ox, oy, _, _ = self.view
+        for step, col in ((10, C["minor"]), (50, C["major"])):
+            for x in range(0, int(P.WORLD_W) + 1, step):
+                sx = ox + x * scale
+                cv.create_line(sx, y_top, sx, y_bot, fill=col)
+            for y in range(0, int(P.WORLD_H) + 1, step):
+                sy = oy - y * scale
+                cv.create_line(x0, sy, x1, sy, fill=col)
+        for x in range(0, int(P.WORLD_W) + 1, 100 if scale * 100 >= 34 else 200):
+            cv.create_text(ox + x * scale, y_bot + 6, text=str(x), anchor="n",
+                           fill=C["muted"], font=self.f_canvas)
+        for y in range(0, int(P.WORLD_H) + 1, 50):
+            cv.create_text(x0 - 6, oy - y * scale, text=str(y), anchor="e",
+                           fill=C["muted"], font=self.f_canvas)
+        cv.create_text((x0 + x1) / 2, y_bot + 22, text="Horizontal distance x (ft)", anchor="n",
+                       fill=C["muted"], font=self.f_canvas)
+        cv.create_text(x0, y_top - 10, text="Height y (ft)", anchor="sw", fill=C["muted"], font=self.f_canvas)
+        cv.create_line(x0, y_bot, x1, y_bot, fill=C["ground"], width=2.5)
 
     def _range_coords(self, f):
         S = self.model.samples
         a = max(0, f.k0 - 1) if f.k0 == f.k1 else f.k0
         b = min(len(S) - 1, f.k1 + 1) if f.k0 == f.k1 else f.k1
-        out = []
-        for k in range(a, b + 1):
-            out.extend(self.to_screen(S[k].x, S[k].h))
-        return out
+        return flat(smooth_path([self.to_screen(S[k].x, S[k].h) for k in range(a, b + 1)]))
 
     def _draw_failure_markers(self):
         cv, m = self.cv, self.model
@@ -759,12 +857,14 @@ class App:
         def rot(dx, dy):  # dx along the track, dy up from the rail; screen y points down
             return sx + dx * c - dy * s, sy - (dx * s + dy * c)
 
-        body = [rot(-ln / 2, 3), rot(ln / 2, 3), rot(ln / 2, 3 + ht), rot(-ln / 2, 3 + ht)]
-        cv.create_polygon(*[v for pt in body for v in pt], fill=FAIL_COLOR[zone.type] if zone else C["accent"],
-                          outline=C["surface"], width=1.5, tags="car")
+        # Body as one thick stroke along the track: its two end points are the only
+        # rounded coordinates, so the car keeps a steady shape while it moves.
+        (ax, ay), (bx, by) = rot(-ln / 2, 3 + ht / 2), rot(ln / 2, 3 + ht / 2)
+        cv.create_line(ax, ay, bx, by, width=ht, capstyle="butt",
+                       fill=FAIL_COLOR[zone.type] if zone else C["accent"], tags=("car", "dyn"))
         for wx in (-ln * 0.3, ln * 0.3):
             cx, cy = rot(wx, 2)
-            cv.create_oval(cx - 2.6, cy - 2.6, cx + 2.6, cy + 2.6, fill=C["track"], outline="", tags="car")
+            cv.create_oval(cx - 2.6, cy - 2.6, cx + 2.6, cy + 2.6, fill=C["track"], outline="", tags=("car", "dyn"))
 
     # --- plots
     def draw_plots(self):
@@ -841,11 +941,9 @@ class App:
                 cv.create_line(px0, y, px1, y, fill=col, width=1.5, dash=(6, 4))
                 cv.create_text(px1 - 4, y - 2, text=label, anchor="se", fill=col, font=self.f_canvas)
         # Data line over the reachable samples
-        coords = []
-        for k in range(m.reachable):
-            coords.extend((X(S[k].s), P.clamp(Y(value(S[k])), py0, py1)))
-        if len(coords) >= 4:
-            cv.create_line(*coords, fill=C["accent"], width=2)
+        line = [(X(S[k].s), P.clamp(Y(value(S[k])), py0, py1)) for k in range(m.reachable)]
+        if len(line) >= 2:
+            cv.create_line(*flat(smooth_path(line)), fill=C["accent"], width=2, capstyle="round")
         # Axes
         cv.create_line(px0, py0, px0, py1, px1, py1, fill=C["major"])
 

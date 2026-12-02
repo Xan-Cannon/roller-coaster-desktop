@@ -91,3 +91,33 @@ Yes, with notes.
   - axis titles overlapping tick labels
   - failure labels overlapping each other and the axis title
 - **Not yet checked:** your own look at the app, and Windows and Linux.
+
+## Entry 5
+
+**Prompt:**
+1. the visuals are pixelated and glitchy, make them smooth and high resolution
+2. step 5: Run validation and make Commit 3
+
+**Changes:**
+- **Smooth, high-resolution drawing (`app.py`):**
+  - **Cause:** Tk's canvas rounds every coordinate to a whole screen point. I confirmed this with a test: a line at y = 40.5 is drawn at 41. On a Retina display a point is 2 pixels, so the track and plot curves, made of about 1,000 sub-pixel segments each, came out as beaded staircases.
+  - **New `smooth_path()`:** places a curve's corners only where it crosses a whole-point grid line with the other coordinate within 0.12 px of a whole point, so rounding barely moves them. It then keeps the fewest of those corners needed to stay within 0.12 px of the true curve (Ramer–Douglas–Peucker). It is used for the track, the failure sections and both plot lines.
+  - **Tried first:** plain point dropping (beads gone, but visible kinks remained) and matplotlib, which drew no sharper because it renders at standard resolution and macOS scales it up.
+  - **Car:** the body is now one thick stroke, so its shape stays steady while it moves; the four-corner polygon wobbled as each corner was rounded separately.
+  - **Grid:** the grid, tick labels and axis titles are drawn once and redrawn only when the window resizes.
+  - **Dragging:** mouse-drag events are combined, so the track rebuilds at most once per screen update.
+- **`spec.md`, Look and feel:** a "Smooth curves" line.
+- **Validation (`validate.py`):** a new script that runs V1, V2, V3, P1 and P2 on `physics.py` and prints expected vs. actual with PASS/FAIL. `--markdown` prints the table for the spec. It exits with status 1 if anything fails. V1 is also run through the `Ride` animation, with the car pausing at the valley bottom.
+- **`spec.md`, Validation results:** the date and environment, the 21-check table, the unrounded values against the hand calculations, and the in-app check of V1.
+
+**Worked:**
+Yes.
+- **Validation:** `python3 validate.py` passes 21 of 21 checks.
+  - V1: 71.75 ft/s, 48.92 mph, 2.60 g, R = 100.0 ft
+  - V2: 50.73 ft/s, 34.59 mph, 0.77 g, straight
+  - V3: 84.17 ft/s, 57.39 mph, 3.20 g
+  - P1: energy head constant to 2.8e-14 ft
+  - P2: speed symmetric to 0.0005 mph, g-force to 0.0002 g away from control points, max g 3.060 g on both sides at mirror positions within 1 ft
+- **Drawing:** full-resolution screenshots show smooth track and plot curves with no beading. Redraw takes 12–20 ms per change and a ride frame about 10 ms.
+- **Scripted run:** the scripted GUI run still raises no errors.
+- **Your own check:** opening the app and confirming V1 yourself is still to do.
