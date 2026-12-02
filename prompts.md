@@ -38,3 +38,56 @@ https://github.com/xancannon/roller-coaster-desktop.git (Use this repository, wr
 
 **Worked:**
 Yes. The hand-calculated values were checked with a short Python calculation. The Validation track geometry in `spec.md` (a 40° ramp, an R = 100 ft arc bottoming at (300 ft, 20 ft), and a 40° ramp to 80 ft) matches `buildValidationTrack()` in the web app's `index.html`.
+
+Push to GitHub: **failed** (HTTP 403). The repository is under the `xancannon` account, but this computer's saved GitHub login is a different account (`Xan-Cannon`), which has no write access to it. Commit 1 exists locally only until this is fixed.
+
+## Entry 3
+
+**Prompt:**
+made it under Xan-Cannon, push it
+https://github.com/Xan-Cannon/roller-coaster-desktop.git
+
+**Changes:**
+- Changed the `origin` remote to https://github.com/Xan-Cannon/roller-coaster-desktop.git and pushed `main`.
+- No project files changed except this log.
+
+**Worked:**
+Yes. GitHub's `main` now points to Commit 1 (2cee078), the same as the local `main`. This entry and the push-failure note in Entry 2 are not committed yet; they will go into Commit 2.
+
+## Entry 4
+
+**Prompt:**
+step 4, go. build the base tkinter port.
+
+**Changes:**
+- Added `physics.py`, the calculation engine with no Tkinter, ported from the web app's `index.html`:
+  - the centripetal Catmull-Rom spline and the exact-geometry Validation track
+  - 1 ft sampling of x, h, θ and κ; v² = v0² + 2g(h0 − h); n = cos θ + v²κ/g
+  - the four failure checks: strict thresholds, merged ranges, no g-force checks within 10 ft of a kink, nothing checked past a rollback
+  - the ride summary and the `Ride` animation class (v from energy, a = −g sin θ near v = 0, the rollback swing)
+  - the editor rules, and the presets: Validation track, Gentle hills, Too intense, and a new Symmetric valley
+- Added `app.py`, the Tkinter window started with `python app.py`:
+  - a toolbar with Play/Resume, Pause, Reset, v0 (mph), Playback speed and Preset
+  - the track canvas at equal x/y scale with a feet grid, axis titles with units, the ground line and the dashed h0 line
+  - control points you drag, double-click to add, and right-click (or Control-click) to delete
+  - failure sections with labelled worst-point icons, and the car tilted to the track angle
+  - speed and g-force plots with labelled axes, ±limit lines, shaded failure ranges and a car cursor
+  - a side panel: Selected point (typed x/y in ft, Snap to 5 ft grid), Live readouts (with units, plus the energy bar), Ride summary (PASS/FAIL badge) and a Failures table (select a row to highlight it)
+  - a status line for messages
+- The app uses Tkinter's "clam" theme. The native macOS theme went dark in system dark mode and hid the panel text.
+- `spec.md`:
+  - Symmetric valley preset changed to points (50, 130), (200, 60), (300, 80), (400, 60), (550, 130) ft, because the first layout failed the g-force checks.
+  - P2 reworded: speed symmetric everywhere; g-force symmetric away from control points, where a Catmull-Rom spline's curvature jumps.
+  - Described the toolbar layout, the Snap checkbox's place, the new "Pause at valley bottom" checkbox (for checking V1 by hand), and the clam theme.
+
+**Worked:**
+Yes, with notes.
+- **Startup:** `python3 app.py` starts and runs with nothing printed to the terminal.
+- **Scripted run:** a scripted run of the real window raised no Tkinter errors. It covered all four presets ridden to the end, selecting a failure, dragging a point, a rejected and an accepted typed point, adding a point, deleting down to the 4-point minimum, live and invalid v0, a rollback track, flat track ("straight", 1.00 g, "can't move"), and resizing to 1000 × 680 px.
+- **Validation track:** the car paused at the valley bottom (s = 157.87 ft) showing 48.92 mph (71.75 ft/s), 2.60 g, R = 100.0 ft and h = 20.0 ft. The unrounded values match the web app's recorded results.
+- **Screenshots:** checked by eye at 1280 × 800 and 1000 × 680. They led to these fixes:
+  - the dark-mode text problem
+  - the side panel being taller than the window
+  - axis titles overlapping tick labels
+  - failure labels overlapping each other and the axis title
+- **Not yet checked:** your own look at the app, and Windows and Linux.

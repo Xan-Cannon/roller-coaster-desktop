@@ -18,7 +18,7 @@ An interactive roller coaster track designer and ride simulator for engineering 
 | `physics.py` | Spline, sampling, physics, failure checks, presets, and file and CSV helpers. No Tkinter, so it can be tested on its own. |
 | `validate.py` | Runs every validation case below and prints expected vs. actual values with PASS/FAIL. |
 
-- **Windows:** the main window opens at 1280 × 800 px and can be resized down to 1000 × 680 px; the track canvas and plots scale with it.
+- **Window size:** the main window opens at 1280 × 800 px and can be resized down to 1000 × 680 px. The track canvas and plots scale with it; the toolbar and side panel keep their size.
 - **Platforms tested:** macOS. Uses no OS-specific code, so Windows and Linux should also work.
 
 ## Inputs
@@ -35,7 +35,7 @@ An interactive roller coaster track designer and ride simulator for engineering 
   - x must always increase from left to right; a point cannot pass its neighbours.
   - Points stay inside the world bounds, so y ≥ 0 ft (no point below ground).
   - Neighbouring points must be at least 5 ft apart.
-- **Snap to 5 ft grid:** a checkbox, on by default.
+- **Snap to 5 ft grid:** a checkbox in the Selected point section, on by default.
 - **Selected point x and y (ft):** two entry fields with an Apply button (Enter also applies). Invalid values are rejected with a message, not clamped.
 
 ### Ride settings
@@ -47,7 +47,8 @@ An interactive roller coaster track designer and ride simulator for engineering 
 
 ### Buttons and menus
 
-- **Play**, **Pause**, **Reset** (car back to the start, failure banner cleared).
+- **Toolbar** across the top of the window: **Play** (shows **Resume** when paused), **Pause**, **Reset** (car back to the start, banner cleared), Initial speed v0, Playback speed, and Preset.
+- **Pause at valley bottom (Validation track):** a checkbox under the live readouts, on by default. With the unedited Validation track and v0 = 0 mph, the car pauses exactly at the valley bottom the first time it gets there, so the readouts can be compared with validation case V1. Play resumes the ride.
 - **Preset** drop-down: **Validation track**, **Gentle hills**, **Too intense** (same tracks as the web app), plus **Symmetric valley**, used by validation case P2.
 - **File menu:** Open…, Save, Save As… (Feature 1), Export Ride Data (CSV)… (Feature 2), Quit.
 
@@ -162,11 +163,12 @@ One line per failure: type, s range (ft) and worst value. Selecting a line highl
 ## Look and feel
 
 - **Layout:** clean engineering style.
-  - The track canvas is top left, with a side panel on the right: buttons, ride settings, point editor, live readouts, energy bar, ride summary and failure list.
-  - The two plots are side by side below the canvas.
+  - A toolbar across the top holds the ride buttons and settings.
+  - Below it, a hint line (which becomes the ride banner), the track canvas, and the two plots side by side.
+  - A side panel on the right holds the point editor, live readouts, energy bar, ride summary and failure list.
 - **Labels:** every input and every number on screen carries its unit.
-- **Colours:** a light theme in muted neutrals, with red, purple and orange reserved for failures only.
-- **Fonts:** the system font, with readouts in a larger tabular style so the digits don't jump around.
+- **Colours:** a light theme in muted neutrals, with red, purple and orange reserved for failures only. The app uses Tkinter's "clam" theme, which draws every widget itself, so it looks the same on macOS, Windows and Linux and stays light when the system is in dark mode.
+- **Fonts:** the system font, with readouts and summary values in the system's fixed-width font so the digits don't jump around.
 - **Messages:** errors and warnings appear in a status line at the bottom of the window, never as Python tracebacks.
 
 ## Validation
@@ -202,8 +204,11 @@ One line per failure: type, s range (ft) and worst value. Selecting a line highl
 
 ### P2 — Mirror symmetry (property check)
 
-- **Track:** the Symmetric valley preset, with points (50, 150), (175, 40), (300, 90), (425, 40), (550, 150) ft and v0 = 10 mph. The track is mirror-symmetric about x = 300 ft.
-- **Expected:** speed and g-force at distance s equal those at L − s, within 0.01 mph and 0.01 g. The maximum-speed and maximum-g locations sit at mirror positions.
+- **Track:** the Symmetric valley preset, with points (50, 130), (200, 60), (300, 80), (400, 60), (550, 130) ft and v0 = 10 mph. The track is mirror-symmetric about x = 300 ft and passes every failure check.
+- **Expected speed:** speed at distance s equals speed at L − s, within 0.01 mph, everywhere on the track.
+- **Expected g-force:** g-force at s equals g-force at L − s, within 0.01 g, everywhere more than 2 ft from a control point.
+  - At a control point, a Catmull-Rom spline's curvature jumps (the curve is smooth in slope but not in curvature). The 1 ft samples land on different sides of that jump at s and at L − s, so the g-force there is compared only through the maximum g, below.
+- **Expected maximum g:** the maximum g in the left half equals the maximum g in the right half within 0.01 g, at mirror positions within 2 ft.
 
 ## Out of scope
 
