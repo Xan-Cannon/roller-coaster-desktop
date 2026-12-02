@@ -143,11 +143,31 @@ One line per failure: type, s range (ft) and worst value. Selecting a line highl
 ### Feature 1 — Save and open track designs
 
 - **File → Save** (Cmd/Ctrl+S), **Save As…** (Cmd/Ctrl+Shift+S) and **Open…** (Cmd/Ctrl+O).
-- **What's saved:** a `.coaster` file, which is JSON text holding the app name, a format version, the control points (x, y in ft), v0 (mph), the snapping setting, and whether the track is the exact Validation track.
-- **Window title:** shows the file name, with a `*` when there are unsaved changes.
-- **Unsaved changes:** Open, loading a preset, and Quit ask Save / Don't Save / Cancel first.
-- **Bad files:** a file that is unreadable, from another app, or breaks the point rules shows a readable error message and leaves the current design unchanged.
-- **Check:** saving, then opening the file again gives the same points, v0, results and failures.
+- **What's saved:** a `.coaster` file, which is JSON text holding the app name, a format version, the control points (x, y in ft), v0 (mph), the snapping setting, and whether the track is the exact Validation track. A saved file looks like this, with one [x, y] pair per line:
+
+```json
+{
+  "app": "Roller Coaster Designer",
+  "format_version": 1,
+  "units": {"length": "ft", "speed": "mph"},
+  "validation_track": false,
+  "v0_mph": 5,
+  "snap_to_grid": true,
+  "points": [
+    [20, 130],
+    [150, 70],
+    ...
+  ]
+}
+```
+
+- **Validation track files:** for these, the exact geometry is rebuilt when the file is opened, so the reopened track is still exact and still pauses at the valley bottom.
+- **Safe saving:** the file is written to a temporary file first and then renamed, so a failed save never leaves a half-written design.
+- **Window title:** shows the file name ("Untitled" before the first save), with a `*` when there are unsaved changes. On macOS the close button also shows its unsaved-changes dot.
+- **What counts as a change:** editing points, changing v0, and toggling snapping. Loading a preset starts a new, untitled design.
+- **Unsaved changes:** Open, loading a preset, Quit (menu, Cmd/Ctrl+Q or the window's close button) ask Save / Don't Save / Cancel first. Cancel leaves everything as it was, including the preset drop-down.
+- **Bad files:** a file that is unreadable, from another app, from a newer format, or breaks the rules shows a readable error message and leaves the current design unchanged. The rules are 4–20 points, inside the track area, x increasing by at least 5 ft, and v0 from 0 to 60 mph.
+- **Check:** saving, then opening the file again gives the same points, v0, results and failures. `validate.py` checks this and eight kinds of bad file (see Validation results).
 
 ### Feature 2 — Export ride data to CSV
 
@@ -256,6 +276,9 @@ One line per failure: type, s range (ft) and worst value. Selecting a line highl
 
 - **V1 through the animation.** V1 is also checked the way the app plays it. The `Ride` animation runs at 60 frames per second until the car pauses at the valley bottom (s = 157.87 ft), and the values come from where the car stopped.
 - **Same as the web app.** The V1 values match the web app's recorded results to every digit shown there.
+- **Re-run after Feature 1 (save and open):** all 21 validation checks still pass with the same values. The new Feature checks pass 10 of 10:
+  - Save then open an edited "Too intense" track (off-grid points, 8 failures), and the Validation track: both reopen with the same points, v0, snapping, results and failures.
+  - Eight kinds of bad file are rejected with a readable message: not JSON, another app's JSON, a newer format, 3 points, a point below ground, x not increasing, v0 = 75 mph, and text in place of a number.
 - **Checked in the running app.** With the Validation track loaded and Play pressed, the car pauses at the valley bottom. The live readouts show 48.92 mph (71.75 ft/s), 2.60 g, R = 100.0 ft and h = 20.0 ft, the same as the V1 hand calculation.
 
 ## Out of scope

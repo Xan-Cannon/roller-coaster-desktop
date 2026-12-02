@@ -5,7 +5,9 @@ Units: lengths in ft, speeds in ft/s (shown in mph), angles in radians.
 Ported from the web app's index.html (spec.md: Calculations).
 """
 
+import json
 import math
+import os
 from dataclasses import dataclass, field
 
 # ---------------------------------------------------------------------------
@@ -494,3 +496,102 @@ def insert_point(points, x, y, snap):
     if (prev and x - prev[0] < MIN_GAP) or (nxt and nxt[0] - x < MIN_GAP):
         return None, f"Can't add: points must be at least {MIN_GAP:.0f} ft apart in x."
     return points[:idx] + [(x, y)] + points[idx:], idx
+
+
+# ---------------------------------------------------------------------------
+# Feature 1: saving and opening track designs (.coaster files, JSON text)
+# (spec: New desktop features → Feature 1)
+# ---------------------------------------------------------------------------
+FILE_APP = "Roller Coaster Designer"
+FILE_VERSION = 1
+FILE_EXT = ".coaster"
+
+
+class DesignFileError(Exception):
+    """A design file that can't be used. The message is meant for the user."""
+
+
+def design_to_dict(points, v0_mph, snap, validation_track):
+    return {
+        "app": FILE_APP,
+        "format_version": FILE_VERSION,
+        "units": {"length": "ft", "speed": "mph"},
+        "validation_track": bool(validation_track),
+        "v0_mph": v0_mph,
+        "snap_to_grid": bool(snap),
+        "points": [[x, y] for x, y in points],
+    }
+
+
+def _number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def design_from_dict(d):
+    """Check a loaded design against the app's rules. Returns a dict with points,
+    v0_mph, snap and validation_track, or raises DesignFileError."""
+    if not isinstance(d, dict) or d.get("app") != FILE_APP:
+        raise DesignFileError("This file isn't a Roller Coaster Designer design.")
+    ver = d.get("format_version")
+    if not isinstance(ver, int) or isinstance(ver, bool) or ver < 1:
+        raise DesignFileError("The file has no valid format version.")
+    if ver > FILE_VERSION:
+        raise DesignFileError(f"The file was made by a newer version of the app (format {ver}); "
+                              f"this version reads format {FILE_VERSION}.")
+
+    v0 = d.get("v0_mph")
+    if not _number(v0) or not (0 <= v0 <= V0_MAX_MPH):
+        raise DesignFileError(f"Initial speed v0 must be a number from 0 to {V0_MAX_MPH:.0f} mph.")
+    snap = d.get("snap_to_grid", True)
+    exact = d.get("validation_track", False)
+    if not isinstance(snap, bool) or not isinstance(exact, bool):
+        raise DesignFileError("The snap_to_grid and validation_track settings must be true or false.")
+
+    if exact:   # the exact-geometry track is rebuilt, not read from the points
+        return {"points": list(build_validation_track().points), "v0_mph": float(v0),
+                "snap": snap, "validation_track": True}
+
+    raw = d.get("points")
+    if not isinstance(raw, list) or not all(
+            isinstance(p, list) and len(p) == 2 and _number(p[0]) and _number(p[1]) for p in raw):
+        raise DesignFileError("The control points must be a list of [x, y] pairs of numbers (ft).")
+    pts = [(float(x), float(y)) for x, y in raw]
+    if not (MIN_POINTS <= len(pts) <= MAX_POINTS):
+        raise DesignFileError(f"A track needs {MIN_POINTS} to {MAX_POINTS} control points; "
+                              f"the file has {len(pts)}.")
+    for i, (x, y) in enumerate(pts, start=1):
+        if not (0 <= x <= WORLD_W and 0 <= y <= WORLD_H):
+            raise DesignFileError(f"Point {i} ({x:g}, {y:g}) ft is outside the 0–{WORLD_W:.0f} ft by "
+                                  f"0–{WORLD_H:.0f} ft track area.")
+    for i in range(1, len(pts)):
+        if pts[i][0] - pts[i - 1][0] < MIN_GAP - 1e-9:
+            raise DesignFileError(f"Points {i} and {i + 1} must be at least {MIN_GAP:.0f} ft apart in x, "
+                                  "with x increasing from left to right.")
+    return {"points": pts, "v0_mph": float(v0), "snap": snap, "validation_track": False}
+
+
+def save_design(path, points, v0_mph, snap, validation_track):
+    """Write the design as JSON text. Written to a temporary file first, so a failed
+    save never leaves a half-written design behind. OSError is passed to the caller."""
+    d = design_to_dict(points, v0_mph, snap, validation_track)
+    pts = d.pop("points")
+    text = json.dumps(d, indent=2)[:-2]          # drop the closing "\n}" and add the points,
+    text += ',\n  "points": [\n' + ",\n".join(   # one [x, y] pair per line so the file reads well
+        f"    [{json.dumps(x)}, {json.dumps(y)}]" for x, y in pts) + "\n  ]\n}"
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text + "\n")
+    os.replace(tmp, path)
+
+
+def open_design(path):
+    """Read and check a design file. Raises DesignFileError with a readable message."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except OSError as e:
+        raise DesignFileError(f"The file couldn't be read ({e.strerror or e}).") from e
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise DesignFileError("This file isn't a Roller Coaster Designer design "
+                              "(it isn't readable JSON text).") from e
+    return design_from_dict(data)

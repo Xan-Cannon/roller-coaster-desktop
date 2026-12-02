@@ -121,3 +121,40 @@ Yes.
 - **Drawing:** full-resolution screenshots show smooth track and plot curves with no beading. Redraw takes 12–20 ms per change and a ride frame about 10 ms.
 - **Scripted run:** the scripted GUI run still raises no errors.
 - **Your own check:** opening the app and confirming V1 yourself is still to do.
+
+## Entry 6
+
+**Prompt:**
+step 6, go. add Feature 1, re-validate, and make Commit 4
+
+**Changes:**
+- **`physics.py`:** Feature 1 file helpers, with no Tkinter:
+  - `design_to_dict`, `design_from_dict`, `save_design` and `open_design` for `.coaster` files (JSON text with the app name, format version 1, units, the Validation-track flag, v0 in mph, the snap setting, and the points in ft, one [x, y] pair per line)
+  - `design_from_dict` checks every rule (4–20 points, inside the track area, x increasing by ≥ 5 ft, v0 from 0 to 60 mph, true/false settings, format not newer) and raises `DesignFileError` with a readable message
+  - saving goes through a temporary file and a rename, so a failed save never leaves a half-written file
+  - Validation-track files rebuild the exact geometry when opened
+- **`app.py`:**
+  - a File menu with Open… (Cmd/Ctrl+O), Save (Cmd/Ctrl+S), Save As… (Cmd/Ctrl+Shift+S) and Quit (Cmd/Ctrl+Q)
+  - the window title shows the file name or "Untitled", with `*` for unsaved changes (and the macOS close-button dot)
+  - editing points, changing v0, or toggling snapping marks the design as changed; loading a preset starts a new untitled design
+  - a Save / Don't Save / Cancel dialog before Open, loading a preset, or Quit (menu, shortcut, the macOS app menu, or the window's close button); Cancel also puts the preset drop-down back
+  - a bad file shows an error dialog and leaves the design unchanged, and a failed save shows an error and keeps the `*`
+- **`validate.py`:** a Feature checks table after the validation cases. Two save-then-open round trips (an edited "Too intense" track, and the Validation track) and eight kinds of bad file. The script exits with status 1 if anything fails.
+- **`spec.md`:** filled in Feature 1 (an example file, what counts as a change, safe saving, Validation-track files, the rules for bad files) and added the re-run results to Validation results.
+
+**Worked:**
+Yes, with notes.
+- **Validation:** `python3 validate.py` passes all 21 validation checks with unchanged values, and 10 of 10 Feature 1 checks.
+- **Scripted Feature 1 test:** run in the real window with no Tkinter errors. It covered:
+  - the title and `*` after edits, v0 changes and snap toggles
+  - Save on an untitled design going to Save As
+  - a preset loaded with no changes (no prompt), and with changes: Cancel kept the design and the drop-down, Don't Save loaded the preset
+  - opening the saved file (same points, v0 and snap)
+  - a broken file rejected with the design unchanged
+  - choosing Save in the prompt, which saved before opening
+  - a Validation track file reopening as the exact track
+  - a save to a folder that doesn't exist (error, still marked changed)
+  - the Cmd+S shortcut
+  - Quit with Cancel (window stays) and with Don't Save (window closes)
+- **Other checks:** the earlier smoke test still passes. A screenshot shows the Save / Don't Save / Cancel dialog drawn correctly.
+- **Not checked:** the system's own Open and Save file windows. The scripted test supplied file names in their place, so clicking through them is part of your feature test. Quitting from the macOS app menu was also not tested by script.

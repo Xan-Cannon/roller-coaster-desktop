@@ -5,9 +5,11 @@ All calculations live in physics.py (spec.md: Platform).
 """
 
 import math
+import os
 import sys
 import time
 import tkinter as tk
+from tkinter import filedialog, messagebox
 from tkinter import font as tkfont
 from tkinter import ttk
 
@@ -153,11 +155,15 @@ class App:
         self.msg_after = None
         self.view = None          # track canvas transform
         self._paused_bottom = False
+        self.path = None          # Feature 1: the open .coaster file, or None (Untitled)
+        self.dirty = False        # unsaved changes since the last save, open or preset
+        self._quiet = False       # set while the app itself changes settings
 
         self._style()
         self._build_menu()
         self._build_layout()
         self.load_preset("validation")
+        root.protocol("WM_DELETE_WINDOW", self.quit_app)
 
     # ------------------------------------------------------------------ UI build
     def _style(self):
@@ -203,14 +209,27 @@ class App:
         self.root.option_add("*TCombobox*Listbox.foreground", C["text"])
 
     def _build_menu(self):
+        mod, key = ("Command", "Cmd") if IS_MAC else ("Control", "Ctrl")
         menubar = tk.Menu(self.root)
         filemenu = tk.Menu(menubar, tearoff=False)
-        filemenu.add_command(label="Quit", command=self.root.destroy,
-                             accelerator="Cmd+Q" if IS_MAC else "Ctrl+Q")
+        filemenu.add_command(label="Open…", command=self.open_file, accelerator=f"{key}+O")
+        filemenu.add_command(label="Save", command=self.save, accelerator=f"{key}+S")
+        filemenu.add_command(label="Save As…", command=self.save_as, accelerator=f"{key}+Shift+S")
+        filemenu.add_separator()
+        filemenu.add_command(label="Quit", command=self.quit_app, accelerator=f"{key}+Q")
         menubar.add_cascade(label="File", menu=filemenu)
         self.root.config(menu=menubar)
-        if not IS_MAC:  # macOS already provides Cmd+Q
-            self.root.bind_all("<Control-q>", lambda e: self.root.destroy())
+
+        def shortcut(func):
+            return lambda e: (func(), "break")[1]
+        self.root.bind_all(f"<{mod}-o>", shortcut(self.open_file))
+        self.root.bind_all(f"<{mod}-s>", shortcut(self.save))
+        self.root.bind_all(f"<{mod}-S>", shortcut(self.save_as))          # with Shift
+        self.root.bind_all(f"<{mod}-Shift-s>", shortcut(self.save_as))
+        if IS_MAC:   # Cmd+Q and the app menu's Quit go through the unsaved-changes check
+            self.root.createcommand("tk::mac::Quit", self.quit_app)
+        else:
+            self.root.bind_all("<Control-q>", shortcut(self.quit_app))
 
     def _build_layout(self):
         root = self.root
@@ -339,6 +358,7 @@ class App:
         self.pt_hint = ttk.Label(f, style="Muted.TLabel")
         self.pt_hint.grid(row=1, column=0, columnspan=4, sticky="w", pady=(2, 0))
         self.snap_var = tk.BooleanVar(value=True)
+        self.snap_var.trace_add("write", lambda *a: self.set_dirty())
         ttk.Checkbutton(f, text="Snap to 5 ft grid", variable=self.snap_var,
                         style="Small.TCheckbutton").grid(row=1, column=4, columnspan=3, sticky="e", pady=(2, 0))
 
@@ -414,7 +434,137 @@ class App:
     # ------------------------------------------------------------------ model changes
     def mark_custom(self):
         self.exact = None
-        self.preset_var.set("Custom")
+        self.set_preset_label("Custom")
+        self.set_dirty()
+
+    def set_preset_label(self, text):
+        self.preset_var.set(text)
+        self._preset_label = text
+
+    # ------------------------------------------------------------------ Feature 1: files
+    def set_dirty(self, dirty=True):
+        if self._quiet:
+            return
+        self.dirty = dirty
+        self.update_title()
+
+    def update_title(self):
+        name = os.path.basename(self.path) if self.path else "Untitled"
+        self.root.title(f"{name}{' *' if self.dirty else ''} — Roller Coaster Designer")
+        if IS_MAC:
+            try:   # the dot in the window's close button
+                self.root.wm_attributes("-modified", self.dirty)
+            except tk.TclError:
+                pass
+
+    def ask_save_changes(self, action):
+        """Save / Don't Save / Cancel. Returns "save", "discard" or "cancel"."""
+        name = os.path.basename(self.path) if self.path else "Untitled"
+        dlg = tk.Toplevel(self.root)
+        dlg.title("Unsaved changes")
+        dlg.configure(bg=C["surface"])
+        dlg.transient(self.root)
+        dlg.resizable(False, False)
+        result = {"v": "cancel"}
+
+        def done(v):
+            result["v"] = v
+            dlg.destroy()
+
+        frm = ttk.Frame(dlg, style="Panel.TFrame", padding=16)
+        frm.grid()
+        ttk.Label(frm, text=f"Save the changes to “{name}” before {action}?", style="Head.TLabel").grid(
+            row=0, column=0, columnspan=3, sticky="w")
+        ttk.Label(frm, text="If you don't save, your changes will be lost.", style="Muted.TLabel").grid(
+            row=1, column=0, columnspan=3, sticky="w", pady=(4, 12))
+        ttk.Button(frm, text="Don't Save", command=lambda: done("discard")).grid(row=2, column=0, sticky="w")
+        ttk.Button(frm, text="Cancel", command=lambda: done("cancel")).grid(row=2, column=1, padx=(40, 6))
+        save_btn = ttk.Button(frm, text="Save", command=lambda: done("save"))
+        save_btn.grid(row=2, column=2)
+        dlg.bind("<Return>", lambda e: done("save"))
+        dlg.bind("<Escape>", lambda e: done("cancel"))
+        dlg.protocol("WM_DELETE_WINDOW", lambda: done("cancel"))
+        dlg.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - dlg.winfo_reqwidth()) // 2
+        y = self.root.winfo_rooty() + 120
+        dlg.geometry(f"+{x}+{y}")
+        dlg.grab_set()
+        save_btn.focus_set()
+        self.root.wait_window(dlg)
+        return result["v"]
+
+    def confirm_discard(self, action):
+        """True when it's fine to replace the current design (saved, or the user chose)."""
+        if not self.dirty:
+            return True
+        choice = self.ask_save_changes(action)
+        if choice == "save":
+            return self.save()
+        return choice == "discard"
+
+    def open_file(self):
+        if not self.confirm_discard("opening another design"):
+            return
+        path = filedialog.askopenfilename(
+            parent=self.root, title="Open track design",
+            filetypes=[("Roller coaster designs", "*" + P.FILE_EXT), ("All files", "*")])
+        if not path:
+            return
+        try:
+            d = P.open_design(path)
+        except P.DesignFileError as e:
+            messagebox.showerror("Can't open this design", f"{os.path.basename(path)}\n\n{e}", parent=self.root)
+            self.say(f"Couldn't open {os.path.basename(path)}; the current design is unchanged.")
+            return
+        self._quiet = True
+        try:
+            self.exact = P.build_validation_track() if d["validation_track"] else None
+            self.points = list(self.exact.points) if self.exact else list(d["points"])
+            self.v0_mph = d["v0_mph"]
+            self._set_v0_text(self.v0_mph)
+            self.snap_var.set(d["snap"])
+            self.set_preset_label(P.PRESETS["validation"]["label"] if self.exact else "Custom")
+        finally:
+            self._quiet = False
+        self.selected = -1
+        self.highlighted = -1
+        self.ride = None
+        self.path = path
+        self.set_dirty(False)
+        self.track_changed(f"Opened {os.path.basename(path)}.")
+
+    def save(self):
+        """Save to the open file (or ask for a name). Returns True when saved."""
+        if not self.path:
+            return self.save_as()
+        return self._write(self.path)
+
+    def save_as(self):
+        path = filedialog.asksaveasfilename(
+            parent=self.root, title="Save track design", defaultextension=P.FILE_EXT,
+            initialfile=os.path.basename(self.path) if self.path else "Untitled" + P.FILE_EXT,
+            filetypes=[("Roller coaster designs", "*" + P.FILE_EXT)])
+        if not path:
+            return False
+        return self._write(path)
+
+    def _write(self, path):
+        try:
+            P.save_design(path, self.points, self.v0_mph, self.snap_var.get(), self.exact is not None)
+        except OSError as e:
+            messagebox.showerror("Can't save this design",
+                                 f"{os.path.basename(path)}\n\nThe file couldn't be written "
+                                 f"({e.strerror or e}).", parent=self.root)
+            return False
+        self.path = path
+        self.set_dirty(False)
+        self.say(f"Saved {os.path.basename(path)}.")
+        return True
+
+    def quit_app(self):
+        if self.confirm_discard("quitting"):
+            self.stop_timer()
+            self.root.destroy()
 
     def track_changed(self, message=None):
         """Rebuild the model and refresh everything. A ride in progress is reset,
@@ -445,7 +595,10 @@ class App:
             self.points = [(float(x), float(y)) for x, y in pr["pts"]]
         self.v0_mph = pr["v0"]
         self._set_v0_text(self.v0_mph)
-        self.preset_var.set(pr["label"])
+        self.set_preset_label(pr["label"])
+        self.path = None              # a preset starts a new, untitled design
+        self.dirty = False
+        self.update_title()
         self.selected = -1
         self.highlighted = -1
         self.ride = None
@@ -454,8 +607,12 @@ class App:
 
     def on_preset(self):
         name = self.preset_names.get(self.preset_var.get())
-        if name:
-            self.load_preset(name)
+        if not name:
+            return
+        if not self.confirm_discard("loading a preset"):
+            self.preset_var.set(self._preset_label)     # put the drop-down back
+            return
+        self.load_preset(name)
 
     # v0: live while typing when valid; invalid values are rejected on commit.
     def _set_v0_text(self, mph):
@@ -476,6 +633,7 @@ class App:
         v = self._parse_v0()
         if v is not None and v != self.v0_mph:
             self.v0_mph = v
+            self.set_dirty()
             self.track_changed()
 
     def commit_v0(self):

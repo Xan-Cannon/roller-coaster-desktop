@@ -3,12 +3,17 @@
     python validate.py              plain-text table
     python validate.py --markdown   the same table in Markdown (for spec.md)
 
+After the validation cases it also checks the desktop features (F1: save and open).
+
 Uses the same calculation code as the app (physics.py). Exits with status 1 if any
 check fails.
 """
 
+import json
 import math
+import os
 import sys
+import tempfile
 
 import physics as P
 
@@ -119,20 +124,86 @@ check_true("P2", "Failures on the track", "0", str(len(ms.failures)), not ms.fai
 
 
 # ---------------------------------------------------------------------------
-def main():
-    passed = sum(r[4] for r in rows)
+# F1: save and open track designs (spec: New desktop features → Feature 1)
+# Saving, then opening the file again, must give the same points, v0, results
+# and failures. Bad files must be rejected with a readable message.
+# ---------------------------------------------------------------------------
+def signature(m):
+    S = m.samples
+    return (round(m.L, 9), len(S), round(S[m.kv].v, 9), round(S[m.kg_max].n, 9),
+            round(S[m.kg_min].n, 9), [(f.type, f.k0, f.k1) for f in m.failures])
+
+
+tmpdir = tempfile.mkdtemp(prefix="coaster_check_")
+f_rows = []
+# Round trips: an edited "Too intense" track (off-grid values, failures) and the exact Validation track.
+edited = [(x + 0.37, y + 0.25) for x, y in P.PRESETS["intense"]["pts"]]
+for label, pts, v0, snap, exact in [("edited Too intense, v0 = 12.5 mph", edited, 12.5, False, None),
+                                    ("Validation track, v0 = 0 mph", None, 0.0, True,
+                                     P.build_validation_track())]:
+    pts = pts if pts is not None else exact.points
+    before = P.build_model(pts, v0, exact)
+    path = os.path.join(tmpdir, "design.coaster")
+    P.save_design(path, pts, v0, snap, exact is not None)
+    d = P.open_design(path)
+    ex2 = P.build_validation_track() if d["validation_track"] else None
+    after = P.build_model(d["points"], d["v0_mph"], ex2)
+    same = (d["points"] == list(pts) and d["v0_mph"] == v0 and d["snap"] == snap
+            and d["validation_track"] == (exact is not None) and signature(before) == signature(after))
+    f_rows.append(("F1", f"Save then open: {label}", "same points, v0, results, failures",
+                   f"same ({len(before.failures)} failures)" if same else "DIFFERENT", same))
+
+good = P.design_to_dict(P.PRESETS["gentle"]["pts"], 5, True, False)
+bad_cases = [
+    ("not JSON", "this is not a design"),
+    ("another app's JSON", json.dumps({"app": "Something else", "points": []})),
+    ("newer format", json.dumps({**good, "format_version": 99})),
+    ("3 points", json.dumps({**good, "points": good["points"][:3]})),
+    ("point below ground", json.dumps({**good, "points": [[20, 130], [150, -5], [280, 95], [410, 60]]})),
+    ("x not increasing", json.dumps({**good, "points": [[20, 130], [150, 70], [140, 95], [410, 60]]})),
+    ("v0 = 75 mph", json.dumps({**good, "v0_mph": 75})),
+    ("text in a point", json.dumps({**good, "points": [[20, 130], [150, "70"], [280, 95], [410, 60]]})),
+]
+for label, text in bad_cases:
+    path = os.path.join(tmpdir, "bad.coaster")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    try:
+        P.open_design(path)
+        f_rows.append(("F1", f"Reject bad file: {label}", "readable error", "opened (no error)", False))
+    except P.DesignFileError as e:
+        f_rows.append(("F1", f"Reject bad file: {label}", "readable error", f"“{str(e)[:48]}…”"
+                       if len(str(e)) > 48 else f"“{e}”", True))
+for fn in os.listdir(tmpdir):
+    os.remove(os.path.join(tmpdir, fn))
+os.rmdir(tmpdir)
+
+
+# ---------------------------------------------------------------------------
+def print_table(title, table):
     if "--markdown" in sys.argv:
+        print(f"**{title}**\n")
         print("| Case | Quantity | Expected | App (actual) | Result |")
         print("|---|---|---|---|---|")
-        for c, q, e, a, ok in rows:
+        for c, q, e, a, ok in table:
             print(f"| {c} | {q} | {e} | {a} | {'PASS' if ok else '**FAIL**'} |")
     else:
-        w = max(len(r[1]) for r in rows)
-        print(f"{'Case':<5} {'Quantity':<{w}}  {'Expected':>22}  {'App (actual)':>22}  Result")
-        for c, q, e, a, ok in rows:
-            print(f"{c:<5} {q:<{w}}  {e:>22}  {a:>22}  {'PASS' if ok else 'FAIL'}")
-    print(f"\n{passed} of {len(rows)} checks passed.")
-    return 0 if passed == len(rows) else 1
+        print(title)
+        w = max(len(r[1]) for r in table)
+        we = max(len(r[2]) for r in table)
+        wa = max(len(r[3]) for r in table)
+        print(f"{'Case':<5} {'Quantity':<{w}}  {'Expected':>{we}}  {'App (actual)':>{wa}}  Result")
+        for c, q, e, a, ok in table:
+            print(f"{c:<5} {q:<{w}}  {e:>{we}}  {a:>{wa}}  {'PASS' if ok else 'FAIL'}")
+    passed = sum(r[4] for r in table)
+    print(f"\n{passed} of {len(table)} checks passed.\n")
+    return passed == len(table)
+
+
+def main():
+    ok = print_table("Validation cases (spec: Validation)", rows)
+    ok = print_table("Feature checks", f_rows) and ok
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
