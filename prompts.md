@@ -1,9 +1,28 @@
 # Prompt Log
 
+Every request made to the AI coding agent while building this app, in order: the prompt word for word, what changed, and whether it worked. The agent wrote these entries as it went, and they were re-read and corrected in Entry 9. For anonymous grading, GitHub account names in prompts and results are replaced with `<account-1>` and `<account-2>`.
+
+## Entry 0
+
+**Prompt:**
+How much of this can you do on your own?
+*(Pasted with it: the assignment's eight steps.)*
+
+**Changes:**
+- None. This was before the project folder existed.
+- The agent answered which steps it could do itself and which needed the user: creating the GitHub repository (the `gh` command-line tool isn't installed), the "check it yourself" steps, and the Learning Suite upload.
+
+**Worked:**
+Yes (answer only).
+
 ## Entry 1
 
 **Prompt:**
-1st step go (Set up the project folder, a git repository, and AGENTS.md with the prompt-logging instruction, for a Tkinter desktop port of the Roller Coaster Designer web app.)
+1st step go
+
+*(The agent found an existing beam desktop app from an earlier assignment and asked which web app to port. Follow-up prompt:)*
+
+3, roller coaster
 
 **Changes:**
 - Created the folder `roller-coaster-desktop/` next to `roller-coaster-designer/` and ran `git init` on branch `main`.
@@ -19,7 +38,8 @@ Yes. The repository is initialized with no commits. The GitHub repository is not
 ## Entry 2
 
 **Prompt:**
-https://github.com/xancannon/roller-coaster-desktop.git (Use this repository, write spec.md, and make Commit 1.)
+https://github.com/<account-1>/roller-coaster-desktop.git
+*(The agent took this as: use this repository, write spec.md, and make Commit 1.)*
 
 **Changes:**
 - Added `spec.md`, adapted from the web app's spec. It has:
@@ -39,16 +59,16 @@ https://github.com/xancannon/roller-coaster-desktop.git (Use this repository, wr
 **Worked:**
 Yes. The hand-calculated values were checked with a short Python calculation. The Validation track geometry in `spec.md` (a 40° ramp, an R = 100 ft arc bottoming at (300 ft, 20 ft), and a 40° ramp to 80 ft) matches `buildValidationTrack()` in the web app's `index.html`.
 
-Push to GitHub: **failed** (HTTP 403). The repository is under the `xancannon` account, but this computer's saved GitHub login is a different account (`Xan-Cannon`), which has no write access to it. Commit 1 exists locally only until this is fixed.
+Push to GitHub: **failed** (HTTP 403). The repository is under `<account-1>`, but this computer's saved GitHub login is a different account (`<account-2>`), which has no write access to it. Commit 1 exists locally only until this is fixed.
 
 ## Entry 3
 
 **Prompt:**
-made it under Xan-Cannon, push it
-https://github.com/Xan-Cannon/roller-coaster-desktop.git
+made it under <account-2>, push it
+https://github.com/<account-2>/roller-coaster-desktop.git
 
 **Changes:**
-- Changed the `origin` remote to https://github.com/Xan-Cannon/roller-coaster-desktop.git and pushed `main`.
+- Changed the `origin` remote to https://github.com/<account-2>/roller-coaster-desktop.git and pushed `main`.
 - No project files changed except this log.
 
 **Worked:**
@@ -125,6 +145,17 @@ Yes.
 ## Entry 6
 
 **Prompt:**
+run python3 app.py
+
+**Changes:**
+- None. The agent started `python3 app.py` in the background, so the window opened on the user's screen for the step 5 check of V1.
+
+**Worked:**
+Yes. The window opened and printed nothing to the terminal (no errors).
+
+## Entry 7
+
+**Prompt:**
 step 6, go. add Feature 1, re-validate, and make Commit 4
 
 **Changes:**
@@ -159,7 +190,7 @@ Yes, with notes.
 - **Other checks:** the earlier smoke test still passes. A screenshot shows the Save / Don't Save / Cancel dialog drawn correctly.
 - **Not checked:** the system's own Open and Save file windows. The scripted test supplied file names in their place, so clicking through them is part of your feature test. Quitting from the macOS app menu was also not tested by script.
 
-## Entry 7
+## Entry 8
 
 **Prompt:**
 step 7: add Feature 2, re-validate, and make Commit 5
@@ -188,3 +219,34 @@ Yes, with notes.
 - **Scripted run:** export was tested in the real window with no Tkinter errors. It covered the button path, Cmd+E, the default file names for an untitled and a named design, Cancel, a rollback track, and an unwritable folder. It also covered the export row staying visible at the 1000 × 680 px minimum size.
 - **Earlier tests:** the smoke test and the Feature 1 test still pass. A screenshot shows the Export CSV… row under the plots.
 - **Not checked:** opening the CSV in Excel or Numbers. The file's contents were checked by reading it back with Python's csv module. The system Save window was supplied by the script, not clicked through.
+
+## Entry 9
+
+**Prompt:**
+step 8, go. Polish README.md, prompts.md, and test a clean unzip
+
+**Changes:**
+- **`README.md` (new):** what the app does; what to install (Python 3.10+ with Tkinter, no `pip install` step), with notes for macOS, Homebrew, Windows and Linux; how to check Tkinter (`python3 -m tkinter`); the start command `python app.py` (or `python3 app.py`); how to run `validate.py`; a table of controls; how to check V1 by hand; the files; troubleshooting.
+- **`prompts.md`, re-read and corrected:**
+  - added Entry 0 (the first question, asked before the project existed)
+  - added the "3, roller coaster" follow-up to Entry 1, and marked the agent's own summaries as such
+  - added the missing Entry 6 ("run python3 app.py") and renumbered the later entries
+  - replaced the two GitHub account names, which contain a surname, with `<account-1>` and `<account-2>`
+- **Older-Python compatibility:**
+  - `physics.py` now uses postponed type hints (`from __future__ import annotations`), so it also runs on Python 3.9.
+  - The plots' rotated y-axis labels are skipped on Tk older than 8.6. The plot titles now carry the units ("Speed along track (mph)", "Vertical g-force along track (g)"), so no unit is lost.
+- **`spec.md`, Platform:** what was tested (macOS, Python 3.15, Tk 9.0), and a note that Apple's built-in Python 3.9 can't open Tk windows.
+- **Privacy:** scanned every file for the user's name and its variants, the GitHub account names, the email domain and home-folder paths. The only matches were the two account names in this log, now replaced. The zip leaves out the `.git` folder, which holds the commit author name.
+- **Zip:** `roller-coaster-desktop.zip`, next to the project folder, holding the 10 project files: `app.py`, `physics.py`, `validate.py`, `spec.md`, `prompts.md`, `README.md`, `AGENTS.md`, `CLAUDE.md` and `.gitignore`. It leaves out `.git`, `__pycache__` and `.DS_Store`.
+- **Extra commit:** a sixth commit beyond the five planned ones, so the GitHub repository matches the zip.
+
+**Worked:**
+Yes, with notes.
+- **Clean unzip:** the zip was unzipped into a brand-new empty folder and run from there.
+  - `python3 validate.py` passed 21 of 21 validation checks and 19 of 19 feature checks.
+  - `python3 app.py` started and was still running after 5 s, with nothing printed to the terminal.
+  - The scripted GUI, Feature 1 and Feature 2 tests passed with no errors, and the Validation track paused at 48.92 mph, 2.60 g.
+- **Privacy:** a scan of the unzipped files found no name, account name, email or home-folder path.
+- **Apple's built-in Python 3.9 (`/usr/bin/python3`):** `validate.py` passes there. But Apple's Tk 8.5 freezes even when opening a window with one label, so the app can't run on that Python. The README tells Mac users to install Python from python.org and explains how to spot this.
+- **Accidental screenshot:** one screenshot during the unzip test caught a different app's window that was in front of the app. It was deleted at once and not used; the unzip test results above come from the scripted checks.
+- **Not checked:** the user's NetID, which the agent doesn't know. The user needs to search for it. Windows and Linux were also not tested.

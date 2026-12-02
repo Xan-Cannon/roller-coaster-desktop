@@ -19,7 +19,8 @@ An interactive roller coaster track designer and ride simulator for engineering 
 | `validate.py` | Runs every validation case below and prints expected vs. actual values with PASS/FAIL. |
 
 - **Window size:** the main window opens at 1280 × 800 px and can be resized down to 1000 × 680 px. The track canvas and plots scale with it; the toolbar and side panel keep their size.
-- **Platforms tested:** macOS. Uses no OS-specific code, so Windows and Linux should also work.
+- **Platforms tested:** macOS with Python 3.15 and Tk 9.0. The code avoids OS-specific calls, so Windows and Linux should also work, but they were not tested.
+- **Apple's built-in Python:** `validate.py` also passes on that Python (3.9). The app window does not open there, because its old Tk 8.5 freezes even for a one-label test window, so `README.md` tells Mac users to install Python from python.org.
 
 ## Inputs
 

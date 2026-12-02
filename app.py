@@ -1064,11 +1064,11 @@ class App:
         g_hi = max(S[k].n for k in range(m.reachable))
         v_step = nice_step(max(10, v_max * 1.1), 4)
         v_top = max(v_step, math.ceil(v_max * 1.05 / v_step) * v_step)
-        self._draw_plot(self.pv, "Speed along track", "Speed (mph)", lambda smp: P.to_mph(smp.v),
+        self._draw_plot(self.pv, "Speed along track (mph)", "Speed (mph)", lambda smp: P.to_mph(smp.v),
                         0, v_top, v_step, lambda v: f"{v:.0f}", [])
         g_min = P.clamp(math.floor(min(-2, g_lo)), -8, -2)
         g_max = P.clamp(math.ceil(max(5, g_hi)), 5, 10)
-        self._draw_plot(self.pg, "Vertical g-force along track", "Vertical g-force (g)", lambda smp: smp.n,
+        self._draw_plot(self.pg, "Vertical g-force along track (g)", "Vertical g-force (g)", lambda smp: smp.n,
                         g_min, g_max, nice_step(g_max - g_min, 5), lambda v: P.signed(v, 0),
                         [(P.G_MAX, C["pos"], "+4 g limit"), (P.G_MIN, C["neg"], "−1 g limit")])
         self.draw_cursors()
@@ -1106,7 +1106,10 @@ class App:
             i += 1
         cv.create_text((px0 + px1) / 2, h - 4, text="Distance along track s (ft)", anchor="s",
                        fill=C["muted"], font=self.f_canvas)
-        cv.create_text(12, (py0 + py1) / 2, text=ylabel, angle=90, fill=C["muted"], font=self.f_canvas)
+        try:   # rotated text needs Tk 8.6+; the title carries the unit either way
+            cv.create_text(12, (py0 + py1) / 2, text=ylabel, angle=90, fill=C["muted"], font=self.f_canvas)
+        except tk.TclError:
+            pass
 
         # Unreachable part past a rollback point
         if m.rollback_index != -1:

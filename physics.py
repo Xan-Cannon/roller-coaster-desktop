@@ -5,6 +5,8 @@ Units: lengths in ft, speeds in ft/s (shown in mph), angles in radians.
 Ported from the web app's index.html (spec.md: Calculations).
 """
 
+from __future__ import annotations   # lets "float | None" hints work on Python 3.9
+
 import csv
 import json
 import math
