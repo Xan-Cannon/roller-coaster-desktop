@@ -171,14 +171,16 @@ One line per failure: type, s range (ft) and worst value. Selecting a line highl
 
 ### Feature 2 — Export ride data to CSV
 
-- **File → Export Ride Data (CSV)…** and an **Export CSV…** button under the plots.
+- **File → Export Ride Data (CSV)…** (Cmd/Ctrl+E) and an **Export CSV…** button under the plots. The suggested file name is the design's name plus "ride data.csv".
 - **What's written:** one row per 1 ft sample with these columns:
   - s (ft), x (ft), h (ft)
   - θ (deg), R (ft), shown as blank for straight track
   - v (ft/s), v (mph), n (g)
   - failure: blank, or the failure type
-- **Format:** UTF-8 with a byte-order mark so Excel opens it cleanly, a single header row with units, and no rows past a rollback point.
-- **Check:** the exported file opens in Excel or Numbers, and its row count equals the number of samples. The valley-bottom row of the Validation track shows 71.75 ft/s, 48.92 mph and 2.60 g.
+- **Format:** UTF-8 with a byte-order mark so Excel reads θ and the units correctly. There is a single header row with units, and no rows past a rollback point; the status line says when rows were left out.
+- **Decimals:** 3 for lengths, angles and speeds, 2 for R, and 4 for n. No value is written as "-0".
+- **Safe writing:** the file is written to a temporary file first, then renamed. A file that can't be written shows an error message.
+- **Check:** the exported file opens in Excel or Numbers, and its row count equals the number of reachable samples. The valley-bottom row of the Validation track (s = 158 ft) shows 71.75 ft/s, 48.92 mph and 2.60 g. `validate.py` checks the file's contents (see Validation results).
 
 ## Look and feel
 
@@ -279,6 +281,14 @@ One line per failure: type, s range (ft) and worst value. Selecting a line highl
 - **Re-run after Feature 1 (save and open):** all 21 validation checks still pass with the same values. The new Feature checks pass 10 of 10:
   - Save then open an edited "Too intense" track (off-grid points, 8 failures), and the Validation track: both reopen with the same points, v0, snapping, results and failures.
   - Eight kinds of bad file are rejected with a readable message: not JSON, another app's JSON, a newer format, 3 points, a point below ground, x not increasing, v0 = 75 mph, and text in place of a number.
+- **Re-run after Feature 2 (CSV export):** all 21 validation checks still pass with the same values, and the 10 Feature 1 checks still pass. The 9 new Feature 2 checks pass:
+  - the byte-order mark and the 9-column header with units
+  - one row per sample on the Validation track (286 rows)
+  - the valley-bottom row (s = 158 ft) showing 71.75 ft/s, 48.92 mph and 2.60 g
+  - a straight-ramp row with R blank and θ = −40.000°
+  - "Too intense" stopping at its rollback point (912 of 982 rows)
+  - the failure column marking exactly the 337 rows inside failure ranges
+  - no "-0" values, and the first row matching the model
 - **Checked in the running app.** With the Validation track loaded and Play pressed, the car pauses at the valley bottom. The live readouts show 48.92 mph (71.75 ft/s), 2.60 g, R = 100.0 ft and h = 20.0 ft, the same as the V1 hand calculation.
 
 ## Out of scope

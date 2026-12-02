@@ -158,3 +158,33 @@ Yes, with notes.
   - Quit with Cancel (window stays) and with Don't Save (window closes)
 - **Other checks:** the earlier smoke test still passes. A screenshot shows the Save / Don't Save / Cancel dialog drawn correctly.
 - **Not checked:** the system's own Open and Save file windows. The scripted test supplied file names in their place, so clicking through them is part of your feature test. Quitting from the macOS app menu was also not tested by script.
+
+## Entry 7
+
+**Prompt:**
+step 7: add Feature 2, re-validate, and make Commit 5
+
+**Changes:**
+- **`physics.py`:** Feature 2 export, with no Tkinter.
+  - `results_rows` gives one row per 1 ft sample over the reachable track, with s, x, h (ft), θ (deg), R (ft, blank on straight track), v (ft/s), v (mph), n (g), and a failure column naming any failure range the sample is in.
+  - Values use fixed decimals, and no value is written as "-0".
+  - `write_results_csv` writes UTF-8 with a byte-order mark (so Excel reads θ and the units) and one header row with units, through a temporary file and a rename.
+- **`app.py`:**
+  - File → Export Ride Data (CSV)… (Cmd/Ctrl+E), plus an Export CSV… button with a one-line description under the plots.
+  - The suggested file name is the design's name plus "ride data.csv".
+  - The status line reports the row count and says when the track past a rollback point was left out. A file that can't be written shows an error.
+  - The empty failure table now reads "all checks pass" instead of a cut-off "passes every che…".
+- **`validate.py`:** 9 Feature 2 checks, which export real files and read them back:
+  - the byte-order mark and the header
+  - the Validation track's row count (286) and valley-bottom row
+  - a straight-ramp row (R blank, θ = −40°)
+  - "Too intense" stopping at its rollback point (912 of 982 rows)
+  - failure marking (337 rows), no "-0" values, and the first row against the model
+- **`spec.md`:** filled in Feature 2 (shortcut, file name, decimals, safe writing, row count = reachable samples, the s = 158 ft valley-bottom row) and added the re-run results to Validation results.
+
+**Worked:**
+Yes, with notes.
+- **Validation:** `python3 validate.py` exits with status 0. All 21 validation checks pass with unchanged values, and so do all 19 Feature checks (10 for F1, 9 for F2).
+- **Scripted run:** export was tested in the real window with no Tkinter errors. It covered the button path, Cmd+E, the default file names for an untitled and a named design, Cancel, a rollback track, and an unwritable folder. It also covered the export row staying visible at the 1000 × 680 px minimum size.
+- **Earlier tests:** the smoke test and the Feature 1 test still pass. A screenshot shows the Export CSV… row under the plots.
+- **Not checked:** opening the CSV in Excel or Numbers. The file's contents were checked by reading it back with Python's csv module. The system Save window was supplied by the script, not clicked through.

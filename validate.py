@@ -3,12 +3,14 @@
     python validate.py              plain-text table
     python validate.py --markdown   the same table in Markdown (for spec.md)
 
-After the validation cases it also checks the desktop features (F1: save and open).
+After the validation cases it also checks the desktop features (F1: save and open,
+F2: CSV export).
 
 Uses the same calculation code as the app (physics.py). Exits with status 1 if any
 check fails.
 """
 
+import csv
 import json
 import math
 import os
@@ -177,6 +179,59 @@ for label, text in bad_cases:
 for fn in os.listdir(tmpdir):
     os.remove(os.path.join(tmpdir, fn))
 os.rmdir(tmpdir)
+
+
+# ---------------------------------------------------------------------------
+# F2: export ride data to CSV (spec: New desktop features → Feature 2)
+# ---------------------------------------------------------------------------
+def export_and_read(model):
+    d = tempfile.mkdtemp(prefix="coaster_csv_")
+    path = os.path.join(d, "ride.csv")
+    n = P.write_results_csv(path, model)
+    raw = open(path, "rb").read()
+    with open(path, encoding="utf-8-sig", newline="") as fh:
+        table = list(csv.reader(fh))
+    os.remove(path)
+    os.rmdir(d)
+    return n, raw, table
+
+
+ex = P.build_validation_track()
+mv = P.build_model(ex.points, 0, ex)
+n, raw, table = export_and_read(mv)
+header, data = table[0], table[1:]
+f_rows.append(("F2", "File starts with a UTF-8 byte-order mark (for Excel)", "yes",
+               "yes" if raw.startswith(b"\xef\xbb\xbf") else "no", raw.startswith(b"\xef\xbb\xbf")))
+f_rows.append(("F2", "Header row: 9 columns with units", "s (ft) … n (g), failure",
+               f"{header[0]} … {header[7]}, {header[8]} ({len(header)} columns)", header == P.CSV_HEADER))
+f_rows.append(("F2", "Rows, Validation track (one per 1 ft sample)", str(len(mv.samples)), str(len(data)),
+               len(data) == len(mv.samples) == n))
+bottom = min(data, key=lambda r: abs(float(r[0]) - ex.s_bottom))
+got = f"{float(bottom[5]):.2f} ft/s, {float(bottom[6]):.2f} mph, {float(bottom[7]):.2f} g"
+f_rows.append(("F2", f"Valley-bottom row (s = {bottom[0]} ft)", "71.75 ft/s, 48.92 mph, 2.60 g", got,
+               got == "71.75 ft/s, 48.92 mph, 2.60 g"))
+ramp = min(data, key=lambda r: abs(float(r[0]) - s60))
+f_rows.append(("F2", f"Straight-ramp row (s = {ramp[0]} ft): R blank, θ = −40°", "R blank, −40.000",
+               f"R {'blank' if ramp[4] == '' else ramp[4]}, {ramp[3]}", ramp[4] == "" and ramp[3] == "-40.000"))
+
+pr = P.PRESETS["intense"]
+mi = P.build_model(pr["pts"], pr["v0"])
+n, raw, table = export_and_read(mi)
+data = table[1:]
+expected_fail_rows = sum(any(f.k0 <= k <= f.k1 for f in mi.failures) for k in range(mi.reachable))
+got_fail_rows = sum(1 for r in data if r[8])
+f_rows.append(("F2", "Rows, Too intense (stops at the rollback point)",
+               f"{mi.reachable} of {len(mi.samples)}", f"{len(data)} of {len(mi.samples)}",
+               len(data) == mi.reachable < len(mi.samples)))
+f_rows.append(("F2", "Rows marked with a failure, Too intense", str(expected_fail_rows), str(got_fail_rows),
+               got_fail_rows == expected_fail_rows))
+neg_zero = sum(1 for r in data for c in r[:8] if c.startswith("-") and float(c) == 0)
+f_rows.append(("F2", "Cells written as \"-0\"", "0", str(neg_zero), neg_zero == 0))
+first = data[0]
+f_rows.append(("F2", "First row matches the model (s, h, v)",
+               f"0.000, {mi.samples[0].h:.3f}, {mi.samples[0].v:.3f}", f"{first[0]}, {first[2]}, {first[5]}",
+               first[0] == "0.000" and float(first[2]) == round(mi.samples[0].h, 3)
+               and float(first[5]) == round(mi.samples[0].v, 3)))
 
 
 # ---------------------------------------------------------------------------

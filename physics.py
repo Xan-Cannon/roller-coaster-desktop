@@ -5,6 +5,7 @@ Units: lengths in ft, speeds in ft/s (shown in mph), angles in radians.
 Ported from the web app's index.html (spec.md: Calculations).
 """
 
+import csv
 import json
 import math
 import os
@@ -595,3 +596,44 @@ def open_design(path):
         raise DesignFileError("This file isn't a Roller Coaster Designer design "
                               "(it isn't readable JSON text).") from e
     return design_from_dict(data)
+
+
+# ---------------------------------------------------------------------------
+# Feature 2: export ride data to CSV (spec: New desktop features → Feature 2)
+# ---------------------------------------------------------------------------
+CSV_HEADER = ["s (ft)", "x (ft)", "h (ft)", "θ (deg)", "R (ft)",
+              "v (ft/s)", "v (mph)", "n (g)", "failure"]
+
+
+def _fmt(v, digits):
+    """Fixed decimals, never "-0.000"."""
+    text = f"{v:.{digits}f}"
+    return text[1:] if text.startswith("-") and float(text) == 0 else text
+
+
+def results_rows(model):
+    """One row per 1 ft sample over the reachable track (no rows past a rollback
+    point), as strings ready for the CSV file. R is blank on straight track; the
+    failure column names any failure range the sample is in."""
+    rows = []
+    for k in range(model.reachable):
+        smp = model.samples[k]
+        fails = "; ".join(f.name for f in model.failures if f.k0 <= k <= f.k1)
+        r = "" if abs(smp.kappa) < STRAIGHT_KAPPA else _fmt(1 / abs(smp.kappa), 2)
+        rows.append([_fmt(smp.s, 3), _fmt(smp.x, 3), _fmt(smp.h, 3), _fmt(math.degrees(smp.theta), 3), r,
+                     _fmt(smp.v, 3), _fmt(to_mph(smp.v), 3), _fmt(smp.n, 4), fails])
+    return rows
+
+
+def write_results_csv(path, model):
+    """Write the ride data. UTF-8 with a byte-order mark so Excel reads θ and the
+    units correctly. Written to a temporary file first, then renamed. Returns the
+    number of data rows. OSError is passed to the caller."""
+    rows = results_rows(model)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(CSV_HEADER)
+        w.writerows(rows)
+    os.replace(tmp, path)
+    return len(rows)

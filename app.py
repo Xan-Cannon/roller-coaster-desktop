@@ -216,6 +216,8 @@ class App:
         filemenu.add_command(label="Save", command=self.save, accelerator=f"{key}+S")
         filemenu.add_command(label="Save As…", command=self.save_as, accelerator=f"{key}+Shift+S")
         filemenu.add_separator()
+        filemenu.add_command(label="Export Ride Data (CSV)…", command=self.export_csv, accelerator=f"{key}+E")
+        filemenu.add_separator()
         filemenu.add_command(label="Quit", command=self.quit_app, accelerator=f"{key}+Q")
         menubar.add_cascade(label="File", menu=filemenu)
         self.root.config(menu=menubar)
@@ -226,6 +228,7 @@ class App:
         self.root.bind_all(f"<{mod}-s>", shortcut(self.save))
         self.root.bind_all(f"<{mod}-S>", shortcut(self.save_as))          # with Shift
         self.root.bind_all(f"<{mod}-Shift-s>", shortcut(self.save_as))
+        self.root.bind_all(f"<{mod}-e>", shortcut(self.export_csv))
         if IS_MAC:   # Cmd+Q and the app menu's Quit go through the unsaved-changes check
             self.root.createcommand("tk::mac::Quit", self.quit_app)
         else:
@@ -276,6 +279,13 @@ class App:
                             highlightbackground=C["border"], height=180)
         self.pv.grid(row=0, column=0, sticky="nsew", padx=(0, 4))
         self.pg.grid(row=0, column=1, sticky="nsew", padx=(4, 0))
+        # Feature 2: export under the plots
+        exp = ttk.Frame(plots)
+        exp.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        ttk.Button(exp, text="Export CSV…", command=self.export_csv).grid(row=0, column=0)
+        ttk.Label(exp, style="Status.TLabel",
+                  text="Saves s, x, h, θ, R, v and n for every 1 ft of track, for Excel.").grid(
+            row=0, column=1, sticky="w", padx=(8, 0))
         self.pv.bind("<Configure>", lambda e: self.draw_plots())
         self.pg.bind("<Configure>", lambda e: self.draw_plots())
 
@@ -560,6 +570,25 @@ class App:
         self.set_dirty(False)
         self.say(f"Saved {os.path.basename(path)}.")
         return True
+
+    # ------------------------------------------------------------------ Feature 2: CSV export
+    def export_csv(self):
+        base = os.path.splitext(os.path.basename(self.path))[0] if self.path else "Untitled"
+        path = filedialog.asksaveasfilename(
+            parent=self.root, title="Export ride data", defaultextension=".csv",
+            initialfile=f"{base} ride data.csv", filetypes=[("CSV (Excel)", "*.csv")])
+        if not path:
+            return
+        try:
+            n = P.write_results_csv(path, self.model)
+        except OSError as e:
+            messagebox.showerror("Can't export the ride data",
+                                 f"{os.path.basename(path)}\n\nThe file couldn't be written "
+                                 f"({e.strerror or e}).", parent=self.root)
+            return
+        note = (f" The track past the rollback point at s = {self.model.samples[self.model.rollback_index].s:.0f} ft "
+                "is left out." if self.model.rollback_index != -1 else "")
+        self.say(f"Exported {n} rows to {os.path.basename(path)}.{note}")
 
     def quit_app(self):
         if self.confirm_discard("quitting"):
@@ -1176,7 +1205,7 @@ class App:
         self._filling = True
         fl.delete(*fl.get_children())
         if not self.model.failures:
-            fl.insert("", "end", iid="none", text="No failures", values=("", "passes every check"))
+            fl.insert("", "end", iid="none", text="No failures", values=("—", "all checks pass"))
         for i, f in enumerate(self.model.failures):
             where = f"{f.s0:.0f} ft" if f.s0 == f.s1 else f"{f.s0:.0f}–{f.s1:.0f} ft"
             if f.type in ("pos", "neg"):
